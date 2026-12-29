@@ -1,0 +1,1235 @@
+{
+  "info": {
+    "name": "Ahoum Events Platform",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Use fresh email addresses for each run. Inspect or automate OTPs using Mailpit only locally."
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "mailpit_url",
+      "value": "http://127.0.0.1:58025"
+    },
+    {
+      "key": "local_mailpit",
+      "value": "false"
+    },
+    {
+      "key": "password",
+      "value": "Local-events-demo-5829!"
+    },
+    {
+      "key": "event_id",
+      "value": ""
+    },
+    {
+      "key": "enrollment_id",
+      "value": ""
+    },
+    {
+      "key": "starts_at",
+      "value": ""
+    },
+    {
+      "key": "ends_at",
+      "value": ""
+    },
+    {
+      "key": "seeker_email",
+      "value": "seeker@example.net"
+    },
+    {
+      "key": "seeker_access_token",
+      "value": ""
+    },
+    {
+      "key": "seeker_refresh_token",
+      "value": ""
+    },
+    {
+      "key": "seeker_otp",
+      "value": ""
+    },
+    {
+      "key": "facilitator_email",
+      "value": "facilitator@example.net"
+    },
+    {
+      "key": "facilitator_access_token",
+      "value": ""
+    },
+    {
+      "key": "facilitator_refresh_token",
+      "value": ""
+    },
+    {
+      "key": "facilitator_otp",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/health/ready"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Seeker Authentication",
+      "item": [
+        {
+          "name": "Sign up",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/signup",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{seeker_email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"Seeker\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/verify-email",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{seeker_email}}\",\n  \"otp\": \"{{seeker_otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"local_mailpit\") === \"true\") {",
+                  "  const mailpit = pm.variables.get(\"mailpit_url\");",
+                  "  const address = pm.variables.get(\"seeker_email\");",
+                  "  pm.sendRequest(mailpit + \"/api/v1/messages?limit=50\", (err, list) => {",
+                  "    if (err) throw err;",
+                  "    const match = list.json().messages.find(m => m.To.some(t => t.Address === address));",
+                  "    if (!match) throw new Error(\"OTP email missing for \" + address);",
+                  "    pm.sendRequest(mailpit + \"/api/v1/message/\" + match.ID, (err, detail) => {",
+                  "      if (err) throw err;",
+                  "      const match = detail.json().Text.match(/\\b[0-9]{6}\\b/);",
+                  "      if (!match) throw new Error(\"OTP absent in Mailpit message\");",
+                  "      pm.environment.set(\"seeker_otp\", match[0]);",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{seeker_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Returned seeker_access_token\", () => pm.expect(data.access).to.exist);",
+                  "  pm.variables.set(\"seeker_access_token\", String(data.access));",
+                  "  pm.environment.set(\"seeker_access_token\", String(data.access));",
+                  "  pm.test(\"Returned seeker_refresh_token\", () => pm.expect(data.refresh).to.exist);",
+                  "  pm.variables.set(\"seeker_refresh_token\", String(data.refresh));",
+                  "  pm.environment.set(\"seeker_refresh_token\", String(data.refresh));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current user",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Correct role\", () => pm.expect(pm.response.json().role).to.eql(\"Seeker\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Facilitator Authentication",
+      "item": [
+        {
+          "name": "Sign up",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/signup",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{facilitator_email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"Facilitator\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/verify-email",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{facilitator_email}}\",\n  \"otp\": \"{{facilitator_otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"local_mailpit\") === \"true\") {",
+                  "  const mailpit = pm.variables.get(\"mailpit_url\");",
+                  "  const address = pm.variables.get(\"facilitator_email\");",
+                  "  pm.sendRequest(mailpit + \"/api/v1/messages?limit=50\", (err, list) => {",
+                  "    if (err) throw err;",
+                  "    const match = list.json().messages.find(m => m.To.some(t => t.Address === address));",
+                  "    if (!match) throw new Error(\"OTP email missing for \" + address);",
+                  "    pm.sendRequest(mailpit + \"/api/v1/message/\" + match.ID, (err, detail) => {",
+                  "      if (err) throw err;",
+                  "      const match = detail.json().Text.match(/\\b[0-9]{6}\\b/);",
+                  "      if (!match) throw new Error(\"OTP absent in Mailpit message\");",
+                  "      pm.environment.set(\"facilitator_otp\", match[0]);",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{facilitator_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Returned facilitator_access_token\", () => pm.expect(data.access).to.exist);",
+                  "  pm.variables.set(\"facilitator_access_token\", String(data.access));",
+                  "  pm.environment.set(\"facilitator_access_token\", String(data.access));",
+                  "  pm.test(\"Returned facilitator_refresh_token\", () => pm.expect(data.refresh).to.exist);",
+                  "  pm.variables.set(\"facilitator_refresh_token\", String(data.refresh));",
+                  "  pm.environment.set(\"facilitator_refresh_token\", String(data.refresh));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current user",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Correct role\", () => pm.expect(pm.response.json().role).to.eql(\"Facilitator\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Token Refresh and Logout",
+      "item": [
+        {
+          "name": "Rotate seeker tokens",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/refresh",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh\": \"{{seeker_refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Returned seeker_access_token\", () => pm.expect(data.access).to.exist);",
+                  "  pm.variables.set(\"seeker_access_token\", String(data.access));",
+                  "  pm.environment.set(\"seeker_access_token\", String(data.access));",
+                  "  pm.test(\"Returned seeker_refresh_token\", () => pm.expect(data.refresh).to.exist);",
+                  "  pm.variables.set(\"seeker_refresh_token\", String(data.refresh));",
+                  "  pm.environment.set(\"seeker_refresh_token\", String(data.refresh));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log out",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/logout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh\": \"{{seeker_refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject revoked token",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/refresh",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh\": \"{{seeker_refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([401]).to.include(pm.response.code));",
+                  "pm.test(\"Standard error body\", () => pm.expect(pm.response.json()).to.have.all.keys(\"detail\", \"code\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in again for remaining requests",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{seeker_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Returned seeker_access_token\", () => pm.expect(data.access).to.exist);",
+                  "  pm.variables.set(\"seeker_access_token\", String(data.access));",
+                  "  pm.environment.set(\"seeker_access_token\", String(data.access));",
+                  "  pm.test(\"Returned seeker_refresh_token\", () => pm.expect(data.refresh).to.exist);",
+                  "  pm.variables.set(\"seeker_refresh_token\", String(data.refresh));",
+                  "  pm.environment.set(\"seeker_refresh_token\", String(data.refresh));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Facilitator Event CRUD",
+      "item": [
+        {
+          "name": "Create event",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/events",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Mindfulness and Meditation Workshop\",\n  \"description\": \"A guided meditation session.\",\n  \"language\": \"English\",\n  \"location\": \"New Delhi\",\n  \"starts_at\": \"{{starts_at}}\",\n  \"ends_at\": \"{{ends_at}}\",\n  \"capacity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const start = new Date(Date.now() + 86400000);",
+                  "pm.environment.set(\"starts_at\", start.toISOString());",
+                  "pm.environment.set(\"ends_at\", new Date(start.getTime() + 3600000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Returned event_id\", () => pm.expect(data.id).to.exist);",
+                  "  pm.variables.set(\"event_id\", String(data.id));",
+                  "  pm.environment.set(\"event_id\", String(data.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get event",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/events/{{event_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replace event",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/events/{{event_id}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Mindfulness and Meditation Workshop\",\n  \"description\": \"A guided meditation session.\",\n  \"language\": \"English\",\n  \"location\": \"New Delhi\",\n  \"starts_at\": \"{{starts_at}}\",\n  \"ends_at\": \"{{ends_at}}\",\n  \"capacity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update event",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/events/{{event_id}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"capacity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my events",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/events/my-events",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"DRF pagination\", () => pm.expect(pm.response.json()).to.have.all.keys(\"count\", \"next\", \"previous\", \"results\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Seeker Event Search",
+      "item": [
+        {
+          "name": "Combined search",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/events?location=New%20Delhi&language=english&q=meditation&ordering=starts_at&page_size=10",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"DRF pagination\", () => pm.expect(pm.response.json()).to.have.all.keys(\"count\", \"next\", \"previous\", \"results\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 - Enrollment",
+      "item": [
+        {
+          "name": "Enroll",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/events/{{event_id}}/enroll",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Returned enrollment_id\", () => pm.expect(data.id).to.exist);",
+                  "  pm.variables.set(\"enrollment_id\", String(data.id));",
+                  "  pm.environment.set(\"enrollment_id\", String(data.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject duplicate",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/events/{{event_id}}/enroll",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test(\"Standard error body\", () => pm.expect(pm.response.json()).to.have.all.keys(\"detail\", \"code\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 - Cancellation",
+      "item": [
+        {
+          "name": "Cancel",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/enrollments/{{enrollment_id}}/cancel",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Re-enroll",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/events/{{event_id}}/enroll",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.test(\"Returned enrollment_id\", () => pm.expect(data.id).to.exist);",
+                  "  pm.variables.set(\"enrollment_id\", String(data.id));",
+                  "  pm.environment.set(\"enrollment_id\", String(data.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 - Enrollment History",
+      "item": [
+        {
+          "name": "List all",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/enrollments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"DRF pagination\", () => pm.expect(pm.response.json()).to.have.all.keys(\"count\", \"next\", \"previous\", \"results\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List upcoming",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/enrollments/upcoming",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"DRF pagination\", () => pm.expect(pm.response.json()).to.have.all.keys(\"count\", \"next\", \"previous\", \"results\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List ongoing",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/enrollments/ongoing",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"DRF pagination\", () => pm.expect(pm.response.json()).to.have.all.keys(\"count\", \"next\", \"previous\", \"results\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List past",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/enrollments/past",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"DRF pagination\", () => pm.expect(pm.response.json()).to.have.all.keys(\"count\", \"next\", \"previous\", \"results\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10 - Authorization and Error Cases",
+      "item": [
+        {
+          "name": "Reject seeker event edits",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/events/{{event_id}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"capacity\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seeker_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test(\"Standard error body\", () => pm.expect(pm.response.json()).to.have.all.keys(\"detail\", \"code\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject facilitator enrollment",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/events/{{event_id}}/enroll",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test(\"Standard error body\", () => pm.expect(pm.response.json()).to.have.all.keys(\"detail\", \"code\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Require authentication",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/events"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([401]).to.include(pm.response.code));",
+                  "pm.test(\"Standard error body\", () => pm.expect(pm.response.json()).to.have.all.keys(\"detail\", \"code\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete demo event",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/events/{{event_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facilitator_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
