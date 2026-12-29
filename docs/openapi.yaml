@@ -191,8 +191,15 @@ paths:
   /auth/resend-otp:
     post:
       operationId: auth_resend_otp_create
-      description: A generic response covers unknown addresses, cooldowns and successful
-        requests.
+      description: Keep the signup cookie or supply the signup receipt. The same response
+        covers unknown addresses, cooldowns and accepted resend requests.
+      parameters:
+      - in: header
+        name: X-Signup-Receipt
+        schema:
+          type: string
+        description: Signed value from the signup response. Required when the signup
+          cookie is absent.
       tags:
       - auth
       requestBody:
@@ -249,7 +256,8 @@ paths:
   /auth/signup:
     post:
       operationId: auth_signup_create
-      description: Create an inactive account and dispatch an OTP after commit.
+      description: Create an inactive account and email an OTP. Browsers retain the
+        signup cookie. Other clients can save the signed response header for verification.
       tags:
       - auth
       requestBody:
@@ -262,6 +270,12 @@ paths:
       - {}
       responses:
         '201':
+          headers:
+            X-Signup-Receipt:
+              schema:
+                type: string
+              description: Private signup receipt for cookie-free clients. Keep it
+                with the signup credentials.
           content:
             application/json:
               schema:
@@ -312,7 +326,15 @@ paths:
   /auth/verify-email:
     post:
       operationId: auth_verify_email_create
-      description: Send the OTP using the same client cookie jar used for signup.
+      description: Submit email and OTP. The browser sends its signup cookie automatically.
+        Cookie-free clients supply the signed signup receipt in the header.
+      parameters:
+      - in: header
+        name: X-Signup-Receipt
+        schema:
+          type: string
+        description: Signed value from the signup response. Required when the signup
+          cookie is absent.
       tags:
       - auth
       requestBody:

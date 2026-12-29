@@ -12,6 +12,8 @@ if render_host:
     ALLOWED_HOSTS.append(render_host)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = True
+# Allow the platform probe to evaluate dependencies over its private HTTP hop.
+SECURE_REDIRECT_EXEMPT = [r"^health/ready$"]
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 31536000

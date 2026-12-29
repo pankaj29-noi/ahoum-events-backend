@@ -142,7 +142,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));"
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "const receipt = pm.response.headers.get(\"X-Signup-Receipt\");",
+                  "pm.test(\"Signup returns a signed receipt\", () => pm.expect(receipt).to.be.a(\"string\").and.not.empty);",
+                  "pm.variables.set(\"seeker_signup_receipt\", receipt);"
                 ]
               }
             }
@@ -167,7 +170,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Use the OTP from Mailpit. The signup request saves its private receipt for this run."
           },
           "event": [
             {
@@ -175,6 +179,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "const receipt = pm.variables.get(\"seeker_signup_receipt\");",
+                  "if (receipt) pm.request.headers.upsert({key: \"X-Signup-Receipt\", value: receipt});",
                   "if (pm.variables.get(\"local_mailpit\") === \"true\") {",
                   "  const mailpit = pm.variables.get(\"mailpit_url\");",
                   "  const address = pm.variables.get(\"seeker_email\");",
@@ -307,7 +313,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));"
+                  "pm.test(\"Expected HTTP status\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "const receipt = pm.response.headers.get(\"X-Signup-Receipt\");",
+                  "pm.test(\"Signup returns a signed receipt\", () => pm.expect(receipt).to.be.a(\"string\").and.not.empty);",
+                  "pm.variables.set(\"facilitator_signup_receipt\", receipt);"
                 ]
               }
             }
@@ -332,7 +341,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Use the OTP from Mailpit. The signup request saves its private receipt for this run."
           },
           "event": [
             {
@@ -340,6 +350,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "const receipt = pm.variables.get(\"facilitator_signup_receipt\");",
+                  "if (receipt) pm.request.headers.upsert({key: \"X-Signup-Receipt\", value: receipt});",
                   "if (pm.variables.get(\"local_mailpit\") === \"true\") {",
                   "  const mailpit = pm.variables.get(\"mailpit_url\");",
                   "  const address = pm.variables.get(\"facilitator_email\");",

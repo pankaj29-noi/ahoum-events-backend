@@ -116,7 +116,7 @@ def verify(email: str, otp: str, binding: str) -> None:
         account = UserProfile.objects.select_for_update().for_email(email).first()
         if not account or not matches_registration(account, binding):
             raise ValidationError(
-                "Continue verification in the signup client, or restart signup after expiry.",
+                "Provide the signup cookie or receipt, or restart signup after expiry.",
                 code="registration_session_required",
             )
         challenge = (

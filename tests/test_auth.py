@@ -249,3 +249,27 @@ def test_resend_ignores_foreign_client_and_replaces_colliding_code(
             api.post("/auth/verify-email", {"email": "test@example.net", "otp": first}).data["code"]
             == "invalid_otp"
         )
+
+
+def test_cookie_free_client_can_verify_with_signed_signup_receipt(
+    api, django_capture_on_commit_callbacks
+):
+    from rest_framework.test import APIClient
+
+    with django_capture_on_commit_callbacks(execute=True):
+        signed_up = signup(api)
+    assert "no-store" in signed_up["Cache-Control"]
+    receipt = signed_up["X-Signup-Receipt"]
+    challenge = {"email": "test@example.net", "otp": get_otp()}
+    standalone = APIClient()
+    rejected = standalone.post("/auth/verify-email", challenge, HTTP_X_SIGNUP_RECEIPT=receipt + "x")
+    assert rejected.data["code"] == "registration_session_required"
+    assert EmailOTP.objects.get().attempt_count == 0
+    assert (
+        standalone.post("/auth/verify-email", challenge, HTTP_X_SIGNUP_RECEIPT=receipt).status_code
+        == 200
+    )
+    assert (
+        standalone.post("/auth/verify-email", challenge, HTTP_X_SIGNUP_RECEIPT=receipt).data["code"]
+        == "otp_already_used"
+    )

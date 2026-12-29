@@ -8,8 +8,7 @@ Requires Docker Desktop or Docker Engine with Compose.
 
 ```bash
 cp .env.example .env
-docker compose up --build -d --wait
-docker compose exec web pytest -q
+docker compose up --build
 ```
 
 - [Swagger UI](http://127.0.0.1:8000/api/docs/) and [ReDoc](http://127.0.0.1:8000/api/redoc/)
@@ -17,7 +16,14 @@ docker compose exec web pytest -q
 - [Mailpit inbox](http://127.0.0.1:58025) for OTPs and scheduled mail
 - [Admin](http://127.0.0.1:8000/admin/) after `docker compose exec web python manage.py createsuperuser`
 
-The web container applies migrations before serving requests. Compose builds the development target with test tools. The default Docker build target is the runtime-only production image. Workers wait for readiness. The admin lets staff inspect profiles, events, enrollments, and notifications. Domain mutations go through the API or documented management commands.
+Run `make test` in a second terminal once the stack is ready. The web container applies migrations before serving requests. Compose builds the development target with test tools. The default Docker build target is the runtime-only production image. Workers wait for readiness. The admin lets staff inspect profiles, events, enrollments, and notifications. Domain mutations go through the API or documented management commands.
+
+## Reviewer walkthrough
+
+1. In [Swagger](http://127.0.0.1:8000/api/docs/), sign up with a fresh facilitator email, copy the OTP from [Mailpit](http://127.0.0.1:58025), and verify in the same Swagger tab. Repeat the flow for a seeker. For a preverified shortcut, run `make seed` and use the demo credentials below.
+2. Log in as the facilitator, select **Authorize**, and paste the access token. Create a future event with `POST /events`, then keep its ID.
+3. Log in as the seeker, replace the Swagger token, and book it with `POST /events/{id}/enroll`. Save the enrollment ID from the response.
+4. To inspect both messages immediately, run `docker compose exec web python manage.py demo_due_emails ENROLLMENT_ID`, then open Mailpit. Run `make test` to exercise PostgreSQL concurrency and the real one-hour schedule boundaries in tests.
 
 ## Review the assignment
 
@@ -34,7 +40,7 @@ The web container applies migrations before serving requests. Compose builds the
 | --- | --- |
 | Docker | Gunicorn, PostgreSQL, Redis, Mailpit, Celery worker and Beat |
 | One-hour enrollment follow-up and event reminder | Durable scheduling, retries, lease recovery and HTML with plain-text alternatives |
-| Deployment | Render Blueprint and runbook. Public deployment requires hosting and SMTP credentials and approval for paid plans. |
+| Deployment | Render Blueprint and production image. The [runbook](docs/deployment.md) lists pricing, access and SMTP requirements. |
 
 See the [traceability matrix](REQUIREMENTS.md), [submission notes](SUBMISSION.md), and [deployment guide](docs/deployment.md). See [verification details](docs/verification.md) and the [independent audit](docs/audit.md) for the latest results.
 
@@ -64,52 +70,7 @@ erDiagram
     ENROLLMENT ||--o{ NOTIFICATION : schedules
 ```
 
-```mermaid
-sequenceDiagram
-    participant Client
-    participant API
-    participant DB as PostgreSQL
-    participant Mail as SMTP
-    Client->>API: POST /auth/signup
-    API->>DB: Create inactive User, profile and OTP hash
-    DB-->>API: Commit
-    API->>Mail: Send six-digit code
-    API-->>Client: 201
-    Client->>API: POST /auth/verify-email
-    API->>DB: Lock profile and verify challenge
-    API->>DB: Consume challenge and activate User
-    Client->>API: POST /auth/login
-    API-->>Client: Access and refresh tokens
-```
-
-```mermaid
-sequenceDiagram
-    participant A as Seeker A
-    participant B as Seeker B
-    participant API
-    participant DB as PostgreSQL
-    A->>API: Enroll for final seat
-    API->>DB: Lock event and count active enrollments
-    B->>API: Enroll in same event
-    API->>DB: Second transaction waits for event lock
-    API->>DB: Insert enrollment and two jobs, then commit
-    API-->>A: 201
-    DB-->>API: Second transaction acquires event lock
-    API->>DB: Recount shows zero available seats
-    API-->>B: 409 event_full
-```
-
-```mermaid
-flowchart TD
-    E[Booking commits with two durable notifications] --> T[Beat schedules a scan each minute]
-    T --> C[Worker claims due jobs using skip-locked row locks]
-    C --> V{Enrollment and timing still eligible?}
-    V -->|No| X[Mark canceled]
-    V -->|Yes| S[Deliver plain text and HTML via SMTP]
-    S -->|Accepted| D[Mark sent]
-    S -->|Error| R[Retry with backoff up to five attempts]
-    C -->|Expired lease| R
-```
+See [request and notification sequence diagrams](docs/architecture.md#request-and-notification-flows) for the runtime flows.
 
 ## Native development
 
@@ -158,7 +119,7 @@ All business endpoints are slashless. Protected calls use `Authorization: Bearer
 | POST `/enrollments/{id}/cancel` | Enrollment owner | Cancel future enrollment |
 | GET `/enrollments`, `/enrollments/upcoming`, `/enrollments/ongoing`, `/enrollments/past` | Seeker | List own history or active time segments |
 
-Import the [collection](docs/postman/Ahoum-Events.postman_collection.json) and the [local environment](docs/postman/Ahoum-Local.postman_environment.json). Set distinct new emails each run. Retrieve each OTP in Mailpit and enter it into the environment, or set `local_mailpit=true` to retrieve it automatically during a local run. Keep the Postman cookie jar enabled and use the same base URL for signup and verification. Signup sets a signed HttpOnly cookie that binds the OTP to the initiating client. Tokens, future event dates and IDs are stored by collection scripts. The last request removes the demo event. For deployed use choose the [production environment](docs/postman/Ahoum-Production.postman_environment.json) and enter the verified host.
+Import the [collection](docs/postman/Ahoum-Events.postman_collection.json) and the [local environment](docs/postman/Ahoum-Local.postman_environment.json). Set distinct new emails each run. Retrieve each OTP in Mailpit and enter it into the environment, or set `local_mailpit=true` to retrieve it automatically during a local run. Swagger and individual Postman requests can use the signup cookie on the same host. The collection runner supplies the signed signup receipt automatically. Cookie-free clients can send that receipt explicitly. See [OTP compatibility and security](docs/otp-contract.md). Tokens, future event dates and IDs are stored by collection scripts. The last request removes the demo event. For deployed use choose the [production environment](docs/postman/Ahoum-Production.postman_environment.json) and enter the verified host.
 
 ```bash
 curl -s -c signup.cookies http://127.0.0.1:8000/auth/signup \
@@ -197,7 +158,7 @@ pytest --cov=events --cov=config --cov-report=term-missing --cov-report=html
 ## Design and limitations
 
 - Django's default User preserves supported authentication and password handling. UUID usernames satisfy its internal uniqueness requirement. Profiles enforce case-insensitive email uniqueness in PostgreSQL and signup stores the same normalized value on User. Profile and OTP mutations use database transactions.
-- OTPs last five minutes and permit five failed attempts. Resend applies a one-minute cooldown and hourly account limit. SMTP follows successful signup commit. A failed OTP dispatch leaves the account recoverable with resend from the same signup client. If the signup cookie is lost, restart signup after the five-minute code expires. Login uses generic errors. Logout revokes the supplied refresh token. Existing access tokens remain usable until expiry unless the account becomes ineligible.
+- OTPs last five minutes and permit five failed attempts. Resend applies a one-minute cooldown and hourly account limit. SMTP follows successful signup commit. A failed OTP dispatch leaves the account recoverable with resend using the signup cookie or signed receipt. If both are lost, retry signup after the five-minute code expires. Login uses generic errors. Logout revokes the supplied refresh token. Existing access tokens remain usable until expiry unless the account becomes ineligible.
 - Event search sorts future, ongoing, then ended by default with start time and ID as stable tie-breakers. Explicit ordering is global. Date bounds are inclusive, and location/language are case-insensitive exact matches. Capacity is positive or null. Null seats indicate unlimited capacity. New events must start in the future. Started events cannot be edited, deleted, enrolled in or canceled.
 - Upcoming is strictly before start, ongoing is inclusive at start and exclusive at end, and past includes the end instant. Canceled enrollments appear in history. Re-enrollment creates a new lifecycle. Deleting a future event cascades to its bookings and notifications.
 - All seat mutations lock the Event row first. A database constraint prevents duplicate active bookings, and filtered counts exclude canceled bookings. Contention is isolated per event. See [database design](docs/database.md).

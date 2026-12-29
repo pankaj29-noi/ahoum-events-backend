@@ -1,7 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
+from django.core import signing
 from django.db import transaction
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.generics import GenericAPIView
@@ -22,10 +23,25 @@ from .serializers import EmailSerializer, LoginSerializer, SignupSerializer, Ver
 User = get_user_model()
 SIGNUP_COOKIE = "ahoum_signup"
 SIGNUP_COOKIE_AGE = 24 * 60 * 60
+SIGNUP_RECEIPT_HEADER = "X-Signup-Receipt"
+SIGNUP_RECEIPT_SALT = "ahoum.signup-receipt"
+SIGNUP_RECEIPT_PARAMETER = OpenApiParameter(
+    name=SIGNUP_RECEIPT_HEADER,
+    location=OpenApiParameter.HEADER,
+    description="Signed value from the signup response. Required when the signup cookie is absent.",
+)
 
 
 def signup_binding(request):
-    return request.get_signed_cookie(SIGNUP_COOKIE, default="", max_age=SIGNUP_COOKIE_AGE)
+    receipt = request.headers.get(SIGNUP_RECEIPT_HEADER)
+    if receipt is None:
+        return request.get_signed_cookie(SIGNUP_COOKIE, default="", max_age=SIGNUP_COOKIE_AGE)
+    try:
+        return signing.TimestampSigner(salt=SIGNUP_RECEIPT_SALT).unsign(
+            receipt, max_age=SIGNUP_COOKIE_AGE
+        )
+    except signing.BadSignature:
+        return ""
 
 
 class DetailSerializer(serializers.Serializer):
@@ -59,7 +75,15 @@ class SignupView(PublicAuthView):
 
     @extend_schema(
         responses={201: DetailSerializer},
-        description="Create an inactive account and dispatch an OTP after commit.",
+        description="Create an inactive account and email an OTP. Browsers retain the signup cookie. Other clients can save the signed response header for verification.",
+        parameters=[
+            OpenApiParameter(
+                SIGNUP_RECEIPT_HEADER,
+                location=OpenApiParameter.HEADER,
+                response=[201],
+                description="Private signup receipt for cookie-free clients. Keep it with the signup credentials.",
+            )
+        ],
     )
     def post(self, request):
         account = account_services.register(**self.validated_data(request))
@@ -67,15 +91,20 @@ class SignupView(PublicAuthView):
             {"detail": "Registration accepted. Check your email for a verification code."},
             status=201,
         )
+        binding = account_services.registration_binding(account)
         response.set_signed_cookie(
             SIGNUP_COOKIE,
-            account_services.registration_binding(account),
+            binding,
             max_age=SIGNUP_COOKIE_AGE,
             path="/auth",
             httponly=True,
             secure=request.is_secure(),
             samesite="Strict",
         )
+        response[SIGNUP_RECEIPT_HEADER] = signing.TimestampSigner(salt=SIGNUP_RECEIPT_SALT).sign(
+            binding
+        )
+        response["Cache-Control"] = "no-store"
         return response
 
 
@@ -84,7 +113,8 @@ class VerifyView(PublicAuthView):
 
     @extend_schema(
         responses=DetailSerializer,
-        description="Send the OTP using the same client cookie jar used for signup.",
+        description="Submit email and OTP. The browser sends its signup cookie automatically. Cookie-free clients supply the signed signup receipt in the header.",
+        parameters=[SIGNUP_RECEIPT_PARAMETER],
     )
     def post(self, request):
         account_services.verify(**self.validated_data(request), binding=signup_binding(request))
@@ -99,7 +129,8 @@ class ResendView(PublicAuthView):
 
     @extend_schema(
         responses={202: DetailSerializer},
-        description="A generic response covers unknown addresses, cooldowns and successful requests.",
+        description="Keep the signup cookie or supply the signup receipt. The same response covers unknown addresses, cooldowns and accepted resend requests.",
+        parameters=[SIGNUP_RECEIPT_PARAMETER],
     )
     def post(self, request):
         account_services.resend(**self.validated_data(request), binding=signup_binding(request))

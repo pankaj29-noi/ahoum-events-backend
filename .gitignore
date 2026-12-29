@@ -2,6 +2,9 @@ __pycache__/
 *.py[cod]
 db.sqlite3
 .env
+.env.*
+!.env.example
+*.cookies
 .venv/
 .pytest_cache/
 .ruff_cache/

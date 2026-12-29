@@ -5,7 +5,7 @@ The assignment PDF defines the first eight requirement groups and the three bonu
 | Requirement | Implementation location | API endpoint | Test coverage | Completion status |
 | --- | --- | --- | --- | --- |
 | Django 4+ and DRF, default User, signup with email/password/role and no username | `UserProfile`, `account_services.register`, signup serializer | POST `/auth/signup` | Valid roles, bad fields, weak password, duplicate casing, concurrent duplicate | Verified |
-| Six-digit OTP dispatch, expiry, attempt limit and verified activation | `EmailOTP`, `account_services` | POST `/auth/signup`, `/auth/verify-email` | Leading zeros, failure persistence, expiry, attempts, replay, SMTP recovery | Verified with Mailpit |
+| Six-digit OTP dispatch, expiry, attempt limit and verified activation | `EmailOTP`, `account_services` | POST `/auth/signup`, `/auth/verify-email` | Leading zeros, failure persistence, expiry, attempts, replay, SMTP recovery, cookie and signed-receipt clients | Verified with Mailpit |
 | Email/password JWT login with active and verified checks, access and refresh lifetimes | `auth_views`, settings | POST `/auth/login`, `/auth/refresh` | Invalid credentials, inactive user, rotation and blacklist | Verified |
 | Seeker and Facilitator permissions and ownership | `permissions.py`, `views.py`, `enrollment_services.py` | Event and enrollment routes | Unauthorized creation, modification, deletion, cancellation and booking | Verified |
 | Event fields, UTC and optional capacity | `Event`, `EventSerializer`, migrations | `/events`, `/events/{id}` | Invalid dates/capacity, unlimited capacity, API CRUD | Verified |
