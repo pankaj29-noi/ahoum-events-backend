@@ -3,7 +3,7 @@
 Use the [Postman collection](postman/Ahoum-Events.postman_collection.json) for role setup, event creation, booking and cancellation. To follow the flow manually:
 
 1. `POST /auth/signup` with email, password and either `Seeker` or `Facilitator`.
-2. Read the email in Mailpit. `POST /auth/verify-email` with the email and an OTP string like `"000042"`.
+2. Read the email in Mailpit. Keep the same client and its cookie jar from signup. `POST /auth/verify-email` with the email and an OTP string like `"000042"`.
 3. `POST /auth/login`, then pass the returned access JWT in the Authorization header.
 4. With a facilitator token, `POST /events` with a title, description, language, location, future `starts_at`, later `ends_at`, and optional positive `capacity`.
 5. With a seeker token, `GET /events?location=Delhi&language=English&q=meditation`, then `POST /events/1/enroll` using the selected event ID.

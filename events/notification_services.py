@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db.models import Case, F, IntegerField, When
 from django.utils import timezone
 
 from .models import Enrollment, Notification
@@ -38,8 +39,13 @@ def reschedule_reminders(event) -> None:
         status__in=[Notification.Status.PENDING, Notification.Status.PROCESSING],
     ).update(
         status=Notification.Status.PENDING,
+        claimed_at=None,
+        attempt_count=Case(
+            When(status=Notification.Status.PROCESSING, then=F("attempt_count") - 1),
+            default=F("attempt_count"),
+            output_field=IntegerField(),
+        ),
         scheduled_at=due,
         next_retry_at=due,
-        claimed_at=None,
         updated_at=now,
     )

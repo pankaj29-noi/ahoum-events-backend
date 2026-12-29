@@ -158,3 +158,20 @@ def test_readiness_reports_dependency_failure(api):
 
     with patch("config.health.cache.get", side_effect=ConnectionError):
         assert api.get("/health/ready").status_code == 503
+
+
+def test_api_404_envelope_in_development(api, settings):
+    settings.DEBUG = True
+    response = api.get("/events/missing")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Resource not found.", "code": "not_found"}
+
+
+def test_oversized_json_is_rejected_before_mutation(api, event, settings):
+    settings.DATA_UPLOAD_MAX_MEMORY_SIZE = 100
+    api.force_authenticate(event.created_by)
+    response = api.patch(f"/events/{event.pk}", {"description": "x" * 200}, format="json")
+    assert response.status_code == 413
+    assert response.data["code"] == "payload_too_large"
+    event.refresh_from_db()
+    assert event.description != "x" * 200

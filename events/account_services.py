@@ -14,56 +14,91 @@ from rest_framework.exceptions import ValidationError
 from .errors import Conflict
 from .models import EmailOTP, UserProfile
 
+OTP_LIFETIME = timedelta(minutes=5)
 User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
 def deliver_code(email: str, otp: str) -> None:
     try:
-        send_mail(
+        delivered = send_mail(
             "Verify your Ahoum email",
             f"Your code is {otp}. It expires in five minutes.",
             settings.DEFAULT_FROM_EMAIL,
             [email],
         )
+        if delivered != 1:
+            logger.warning("OTP backend did not accept the message")
     except Exception as exc:
         logger.warning("OTP delivery failed (%s)", type(exc).__name__)
 
 
 def issue_challenge(account: UserProfile, now) -> None:
-    EmailOTP.objects.filter(user_id=account.user_id, consumed_at=None).update(consumed_at=now)
+    challenges = EmailOTP.objects.filter(user_id=account.user_id)
+    previous = challenges.order_by("-created_at", "-id").first()
+    challenges.filter(consumed_at=None).update(consumed_at=now)
     otp = f"{secrets.randbelow(1_000_000):06d}"
+    if previous and check_password(otp, previous.digest):
+        otp = f"{(int(otp) + 1 + secrets.randbelow(999_999)) % 1_000_000:06d}"
     EmailOTP.objects.create(
-        user_id=account.user_id, digest=make_password(otp), expires_at=now + timedelta(minutes=5)
+        user_id=account.user_id, digest=make_password(otp), expires_at=now + OTP_LIFETIME
     )
     transaction.on_commit(lambda: deliver_code(account.normalized_email, otp))
+
+
+def registration_binding(account: UserProfile) -> str:
+    return account.user.get_session_auth_hash()
+
+
+def matches_registration(account: UserProfile, binding: str) -> bool:
+    return bool(binding) and secrets.compare_digest(registration_binding(account), binding)
 
 
 def register(email: str, password: str, role: str) -> UserProfile:
     try:
         with transaction.atomic():
-            if UserProfile.objects.filter(normalized_email=email).exists():
-                raise Conflict("Email is already registered.", code="email_already_exists")
-            user = User.objects.create_user(
-                username=uuid4().hex, email=email, password=password, is_active=False
-            )
-            account = UserProfile.objects.create(user=user, normalized_email=email, role=role)
+            account = UserProfile.objects.select_for_update().for_email(email).first()
+            if account:
+                if account.is_email_verified:
+                    raise Conflict("Email is already registered.", code="email_already_exists")
+                now = timezone.now()
+                if EmailOTP.objects.filter(user_id=account.user_id, expires_at__gt=now).exists():
+                    raise Conflict(
+                        "A registration is pending. Retry after the code expires.",
+                        code="registration_pending",
+                    )
+                user = account.user
+                user.set_password(password)
+                user.save(update_fields=["password"])
+                account.role = role
+                account.save(update_fields=["role", "updated_at"])
+            else:
+                user = User.objects.create_user(
+                    username=uuid4().hex, email=email, password=password, is_active=False
+                )
+                account = UserProfile.objects.create(user=user, normalized_email=email, role=role)
             issue_challenge(account, timezone.now())
     except IntegrityError as exc:
-        if UserProfile.objects.filter(normalized_email=email).exists():
-            raise Conflict("Email is already registered.", code="email_already_exists") from exc
+        if (
+            getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None)
+            == "unique_account_email_ci"
+        ):
+            raise Conflict(
+                "Email registration is already in progress.", code="registration_pending"
+            ) from exc
         raise
     return account
 
 
 @transaction.atomic
-def resend(email: str) -> None:
+def resend(email: str, binding: str) -> None:
     account = (
         UserProfile.objects.select_for_update()
-        .filter(normalized_email=email, is_email_verified=False)
+        .for_email(email)
+        .filter(is_email_verified=False)
         .first()
     )
-    if account is None:
+    if not account or not matches_registration(account, binding):
         return
     now = timezone.now()
     recent = EmailOTP.objects.filter(
@@ -76,13 +111,16 @@ def resend(email: str) -> None:
     issue_challenge(account, now)
 
 
-def verify(email: str, otp: str) -> None:
+def verify(email: str, otp: str, binding: str) -> None:
     with transaction.atomic():
-        account = UserProfile.objects.select_for_update().filter(normalized_email=email).first()
+        account = UserProfile.objects.select_for_update().for_email(email).first()
+        if not account or not matches_registration(account, binding):
+            raise ValidationError(
+                "Continue verification in the signup client, or restart signup after expiry.",
+                code="registration_session_required",
+            )
         challenge = (
             EmailOTP.objects.filter(user_id=account.user_id).order_by("-created_at", "-id").first()
-            if account
-            else None
         )
         if not challenge:
             raise ValidationError("Invalid verification code.", code="invalid_otp")

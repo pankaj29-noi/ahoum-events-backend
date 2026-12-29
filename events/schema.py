@@ -9,6 +9,8 @@ def document_api_errors(result, generator, request, public):
         "401": "Authentication required or token invalid",
         "403": "Role or ownership required",
         "404": "Resource not found",
+        "413": "JSON request exceeds the maximum size",
+        "415": "Send the request as application/json",
         "409": "Business rule conflict",
         "429": "Request rate exceeded",
     }
@@ -18,6 +20,8 @@ def document_api_errors(result, generator, request, public):
         for method, operation in operations.items():
             responses = operation["responses"]
             codes = {"400"} if method in {"post", "put", "patch", "get"} else set()
+            if operation.get("requestBody"):
+                codes.update({"413", "415"})
             if operation.get("security"):
                 codes.update({"401", "403"})
             if "{" in path:

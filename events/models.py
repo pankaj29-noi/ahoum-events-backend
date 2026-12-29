@@ -3,7 +3,14 @@ from django.db import models
 from django.db.models.functions import Lower
 
 
+class UserProfileQuerySet(models.QuerySet):
+    def for_email(self, normalized_email: str):
+        return self.alias(email_key=Lower("normalized_email")).filter(email_key=normalized_email)
+
+
 class UserProfile(models.Model):
+    objects = UserProfileQuerySet.as_manager()
+
     class Role(models.TextChoices):
         SEEKER = "Seeker"
         FACILITATOR = "Facilitator"

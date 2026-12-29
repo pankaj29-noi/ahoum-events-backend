@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
 
 from .models import Enrollment, Event, Notification, UserProfile
 
@@ -43,3 +45,15 @@ class NotificationAdmin(InspectOnlyAdmin):
     list_display = ("enrollment_id", "kind", "scheduled_at", "status", "attempt_count")
     list_filter = ("kind", "status")
     search_fields = ("enrollment__event__title", "enrollment__seeker__email")
+
+
+class AhoumUserAdmin(UserAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if obj and hasattr(obj, "account"):
+            return (*fields, "email")
+        return fields
+
+
+admin.site.unregister(get_user_model())
+admin.site.register(get_user_model(), AhoumUserAdmin)

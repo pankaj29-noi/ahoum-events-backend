@@ -15,10 +15,17 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from . import account_services
+from .models import UserProfile
 from .permissions import verified_profile
 from .serializers import EmailSerializer, LoginSerializer, SignupSerializer, VerifySerializer
 
 User = get_user_model()
+SIGNUP_COOKIE = "ahoum_signup"
+SIGNUP_COOKIE_AGE = 24 * 60 * 60
+
+
+def signup_binding(request):
+    return request.get_signed_cookie(SIGNUP_COOKIE, default="", max_age=SIGNUP_COOKIE_AGE)
 
 
 class DetailSerializer(serializers.Serializer):
@@ -55,20 +62,35 @@ class SignupView(PublicAuthView):
         description="Create an inactive account and dispatch an OTP after commit.",
     )
     def post(self, request):
-        account_services.register(**self.validated_data(request))
-        return Response(
+        account = account_services.register(**self.validated_data(request))
+        response = Response(
             {"detail": "Registration accepted. Check your email for a verification code."},
             status=201,
         )
+        response.set_signed_cookie(
+            SIGNUP_COOKIE,
+            account_services.registration_binding(account),
+            max_age=SIGNUP_COOKIE_AGE,
+            path="/auth",
+            httponly=True,
+            secure=request.is_secure(),
+            samesite="Strict",
+        )
+        return response
 
 
 class VerifyView(PublicAuthView):
     serializer_class = VerifySerializer
 
-    @extend_schema(responses=DetailSerializer)
+    @extend_schema(
+        responses=DetailSerializer,
+        description="Send the OTP using the same client cookie jar used for signup.",
+    )
     def post(self, request):
-        account_services.verify(**self.validated_data(request))
-        return Response({"detail": "Email verified."})
+        account_services.verify(**self.validated_data(request), binding=signup_binding(request))
+        response = Response({"detail": "Email verified."})
+        response.delete_cookie(SIGNUP_COOKIE, path="/auth", samesite="Strict")
+        return response
 
 
 class ResendView(PublicAuthView):
@@ -80,7 +102,7 @@ class ResendView(PublicAuthView):
         description="A generic response covers unknown addresses, cooldowns and successful requests.",
     )
     def post(self, request):
-        account_services.resend(**self.validated_data(request))
+        account_services.resend(**self.validated_data(request), binding=signup_binding(request))
         return Response({"detail": "If eligible, a verification code will be sent."}, status=202)
 
 
@@ -100,11 +122,8 @@ class LoginView(PublicAuthView):
     )
     def post(self, request):
         data = self.validated_data(request)
-        user = (
-            User.objects.select_related("account")
-            .filter(account__normalized_email=data["email"])
-            .first()
-        )
+        profile = UserProfile.objects.for_email(data["email"]).select_related("user").first()
+        user = profile.user if profile else None
         if user is None:
             make_password(data["password"])
         if not user or not user.check_password(data["password"]) or not verified_profile(user):

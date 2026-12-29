@@ -13,12 +13,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Login'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/Login'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/Login'
         required: true
       security:
       - {}
@@ -47,6 +41,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '429':
           description: Request rate exceeded
           content:
@@ -61,12 +67,6 @@ paths:
       requestBody:
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshInput'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/RefreshInput'
-          multipart/form-data:
             schema:
               $ref: '#/components/schemas/RefreshInput'
         required: true
@@ -89,6 +89,18 @@ paths:
                 $ref: '#/components/schemas/ApiError'
         '403':
           description: Role or ownership required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
           content:
             application/json:
               schema:
@@ -138,12 +150,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/EligibleRefresh'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/EligibleRefresh'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/EligibleRefresh'
         required: true
       responses:
         '200':
@@ -164,6 +170,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '429':
           description: Request rate exceeded
           content:
@@ -180,12 +198,6 @@ paths:
       requestBody:
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/Email'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/Email'
-          multipart/form-data:
             schema:
               $ref: '#/components/schemas/Email'
         required: true
@@ -216,6 +228,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '429':
           description: Request rate exceeded
           content:
@@ -231,12 +255,6 @@ paths:
       requestBody:
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/Signup'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/Signup'
-          multipart/form-data:
             schema:
               $ref: '#/components/schemas/Signup'
         required: true
@@ -273,6 +291,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '429':
           description: Request rate exceeded
           content:
@@ -282,17 +312,12 @@ paths:
   /auth/verify-email:
     post:
       operationId: auth_verify_email_create
+      description: Send the OTP using the same client cookie jar used for signup.
       tags:
       - auth
       requestBody:
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/Verify'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/Verify'
-          multipart/form-data:
             schema:
               $ref: '#/components/schemas/Verify'
         required: true
@@ -319,6 +344,18 @@ paths:
                 $ref: '#/components/schemas/ApiError'
         '403':
           description: Role or ownership required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
           content:
             application/json:
               schema:
@@ -653,12 +690,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Event'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/Event'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/Event'
         required: true
       security:
       - jwtAuth: []
@@ -683,6 +714,18 @@ paths:
                 $ref: '#/components/schemas/ApiError'
         '403':
           description: Role or ownership required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
           content:
             application/json:
               schema:
@@ -746,12 +789,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Event'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/Event'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/Event'
         required: true
       security:
       - jwtAuth: []
@@ -788,6 +825,18 @@ paths:
                 $ref: '#/components/schemas/ApiError'
         '409':
           description: Business rule conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
           content:
             application/json:
               schema:
@@ -807,12 +856,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedEvent'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedEvent'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedEvent'
       security:
       - jwtAuth: []
       responses:
@@ -848,6 +891,18 @@ paths:
                 $ref: '#/components/schemas/ApiError'
         '409':
           description: Business rule conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: JSON request exceeds the maximum size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Send the request as application/json
           content:
             application/json:
               schema:

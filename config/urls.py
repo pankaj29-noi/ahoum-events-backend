@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.http import JsonResponse
-from django.urls import path
+from django.urls import path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
 from events.auth_views import (
@@ -22,6 +22,11 @@ from events.views import (
 )
 
 from .health import health, readiness
+
+
+def api_not_found(request):
+    return JsonResponse({"detail": "Resource not found.", "code": "not_found"}, status=404)
+
 
 urlpatterns = [
     path("auth/signup", SignupView.as_view()),
@@ -46,8 +51,5 @@ urlpatterns = [
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema")),
     path("admin/", admin.site.urls),
+    re_path(r"^.*$", api_not_found),
 ]
-
-
-def handler404(request, exception):
-    return JsonResponse({"detail": "Resource not found.", "code": "not_found"}, status=404)

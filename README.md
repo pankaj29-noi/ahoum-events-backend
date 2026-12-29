@@ -17,7 +17,7 @@ docker compose exec web pytest -q
 - [Mailpit inbox](http://127.0.0.1:58025) for OTPs and scheduled mail
 - [Admin](http://127.0.0.1:8000/admin/) after `docker compose exec web python manage.py createsuperuser`
 
-The web container applies migrations before serving requests. Workers wait for readiness. The admin lets staff inspect profiles, events, enrollments, and notifications. Domain mutations go through the API or documented management commands.
+The web container applies migrations before serving requests. Compose builds the development target with test tools. The default Docker build target is the runtime-only production image. Workers wait for readiness. The admin lets staff inspect profiles, events, enrollments, and notifications. Domain mutations go through the API or documented management commands.
 
 ## Review the assignment
 
@@ -36,7 +36,7 @@ The web container applies migrations before serving requests. Workers wait for r
 | One-hour enrollment follow-up and event reminder | Durable scheduling, retries, lease recovery and HTML with plain-text alternatives |
 | Deployment | Render Blueprint and runbook. Public deployment requires hosting and SMTP credentials and approval for paid plans. |
 
-See the [traceability matrix](REQUIREMENTS.md), [submission notes](SUBMISSION.md), and [deployment guide](docs/deployment.md). The PostgreSQL suite passed 36 tests with 94% line coverage. Newman passed all 56 assertions. See [verification details](docs/verification.md).
+See the [traceability matrix](REQUIREMENTS.md), [submission notes](SUBMISSION.md), and [deployment guide](docs/deployment.md). See [verification details](docs/verification.md) and the [independent audit](docs/audit.md) for the latest results.
 
 ## Architecture
 
@@ -158,12 +158,15 @@ All business endpoints are slashless. Protected calls use `Authorization: Bearer
 | POST `/enrollments/{id}/cancel` | Enrollment owner | Cancel future enrollment |
 | GET `/enrollments`, `/enrollments/upcoming`, `/enrollments/ongoing`, `/enrollments/past` | Seeker | List own history or active time segments |
 
-Import the [collection](docs/postman/Ahoum-Events.postman_collection.json) and the [local environment](docs/postman/Ahoum-Local.postman_environment.json). Set distinct new emails each run. Retrieve each OTP in Mailpit and enter it into the environment, or set `local_mailpit=true` to retrieve it automatically during a local run. Tokens, future event dates and IDs are stored by collection scripts. The last request removes the demo event. For deployed use choose the [production environment](docs/postman/Ahoum-Production.postman_environment.json) and enter the verified host.
+Import the [collection](docs/postman/Ahoum-Events.postman_collection.json) and the [local environment](docs/postman/Ahoum-Local.postman_environment.json). Set distinct new emails each run. Retrieve each OTP in Mailpit and enter it into the environment, or set `local_mailpit=true` to retrieve it automatically during a local run. Keep the Postman cookie jar enabled and use the same base URL for signup and verification. Signup sets a signed HttpOnly cookie that binds the OTP to the initiating client. Tokens, future event dates and IDs are stored by collection scripts. The last request removes the demo event. For deployed use choose the [production environment](docs/postman/Ahoum-Production.postman_environment.json) and enter the verified host.
 
 ```bash
-curl -s http://127.0.0.1:8000/auth/signup \
+curl -s -c signup.cookies http://127.0.0.1:8000/auth/signup \
   -H 'Content-Type: application/json' \
   -d '{"email":"seeker@example.net","password":"Local-example-9312!","role":"Seeker"}'
+curl -s -b signup.cookies http://127.0.0.1:8000/auth/verify-email \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"seeker@example.net","otp":"REPLACE_WITH_MAILPIT_OTP"}'
 curl -s 'http://127.0.0.1:8000/events?q=meditation&language=English&page_size=10' \
   -H "Authorization: Bearer ${ACCESS_TOKEN}"
 ```
@@ -194,11 +197,11 @@ pytest --cov=events --cov=config --cov-report=term-missing --cov-report=html
 ## Design and limitations
 
 - Django's default User preserves supported authentication and password handling. UUID usernames satisfy its internal uniqueness requirement. Profiles enforce case-insensitive email uniqueness in PostgreSQL and signup stores the same normalized value on User. Profile and OTP mutations use database transactions.
-- OTPs last five minutes and permit five failed attempts. Resend applies a one-minute cooldown and hourly account limit. SMTP follows successful signup commit. A failed OTP dispatch leaves the account recoverable with resend. Login uses generic errors. Logout revokes the supplied refresh token. Existing access tokens remain usable until expiry unless the account becomes ineligible.
+- OTPs last five minutes and permit five failed attempts. Resend applies a one-minute cooldown and hourly account limit. SMTP follows successful signup commit. A failed OTP dispatch leaves the account recoverable with resend from the same signup client. If the signup cookie is lost, restart signup after the five-minute code expires. Login uses generic errors. Logout revokes the supplied refresh token. Existing access tokens remain usable until expiry unless the account becomes ineligible.
 - Event search sorts future, ongoing, then ended by default with start time and ID as stable tie-breakers. Explicit ordering is global. Date bounds are inclusive, and location/language are case-insensitive exact matches. Capacity is positive or null. Null seats indicate unlimited capacity. New events must start in the future. Started events cannot be edited, deleted, enrolled in or canceled.
 - Upcoming is strictly before start, ongoing is inclusive at start and exclusive at end, and past includes the end instant. Canceled enrollments appear in history. Re-enrollment creates a new lifecycle. Deleting a future event cascades to its bookings and notifications.
 - All seat mutations lock the Event row first. A database constraint prevents duplicate active bookings, and filtered counts exclude canceled bookings. Contention is isolated per event. See [database design](docs/database.md).
-- Late enrollment makes the reminder due immediately if the event has yet to start. A delayed reminder is discarded at start and delayed follow-up at end. Future rescheduling moves unsent reminders. Sent reminders stay sent. A worker crash after SMTP acceptance and before the sent update can cause duplicate delivery. A cancellation that races an SMTP send already in progress may reach the recipient. See [architecture notes](docs/architecture.md).
+- Late enrollment makes the reminder due immediately if the event has yet to start. A delayed reminder is discarded at start. An active enrollment still receives its one-hour follow-up if the event has already ended. Future rescheduling moves unsent reminders. Sent reminders stay sent. A worker crash after SMTP acceptance and before the sent update can cause duplicate delivery. A cancellation that races an SMTP send already in progress may reach the recipient. See [architecture notes](docs/architecture.md).
 - Redis supports tasks and shared API throttles. PostgreSQL remains the authority for seats and pending jobs. Public hosting, CI workflow execution and external SMTP are independent of local verification. See [deployment](docs/deployment.md).
 
 If readiness fails, run `docker compose ps` and `docker compose logs web postgres redis`. If no mail arrives, inspect Mailpit and `docker compose logs web celery_worker celery_beat`. If native tests report a connection error, check the PostgreSQL port in `DATABASE_URL` and whether the database role can create test databases.

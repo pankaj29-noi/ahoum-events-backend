@@ -16,10 +16,10 @@ migrate:
 	docker compose exec web python manage.py migrate --noinput
 
 test:
-	docker compose exec web pytest -q
+	docker compose exec web pytest --ds=config.settings.test -q
 
 coverage:
-	docker compose exec web pytest --cov=events --cov=config --cov-report=term-missing --cov-report=html
+	docker compose exec web pytest --ds=config.settings.test --cov=events --cov=config --cov-report=term-missing --cov-report=html
 
 lint:
 	ruff check .

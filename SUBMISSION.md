@@ -18,4 +18,4 @@ docker compose up -d --build --wait
 docker compose exec web pytest -q
 ```
 
-Docker and both scheduled email workflows were verified locally. The PostgreSQL suite passed 36 tests with 94% line coverage. The Mailpit-linked Newman run passed all 56 assertions. SMTP can issue a duplicate in the send/commit crash window. The Render Blueprint is ready for the authorized repository connection, platform resources and SMTP credentials, followed by live smoke tests. See [deployment](docs/deployment.md).
+Docker and both scheduled email workflows were verified locally. The PostgreSQL suite passed 44 tests with 95% line coverage. The Mailpit-linked Newman run passed all 56 assertions. SMTP can issue a duplicate in the send/commit crash window. The Render Blueprint is ready for the authorized repository connection, platform resources and SMTP credentials, followed by live smoke tests. See [deployment](docs/deployment.md) and the [independent audit](docs/audit.md).

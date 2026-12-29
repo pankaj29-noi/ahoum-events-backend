@@ -37,7 +37,7 @@ def test_account_lifecycle(api, role, django_capture_on_commit_callbacks):
     challenge = {"email": account.normalized_email, "otp": get_otp()}
     assert EmailOTP.objects.get().digest != challenge["otp"]
     assert api.post("/auth/verify-email", challenge).status_code == 200
-    assert api.post("/auth/verify-email", challenge).data["code"] == "otp_already_used"
+    assert api.post("/auth/verify-email", challenge).data["code"] == "registration_session_required"
     login = api.post("/auth/login", credentials)
     assert login.data["user"] == {
         "id": account.user_id,
@@ -74,7 +74,7 @@ def test_signup_rejects_bad_fields(api, extra):
 
 def test_duplicates_are_case_insensitive(api):
     assert signup(api).status_code == 201
-    assert signup(api, email="test@example.net").data["code"] == "email_already_exists"
+    assert signup(api, email="test@example.net").data["code"] == "registration_pending"
     assert UserProfile.objects.count() == 1
 
 
@@ -177,3 +177,75 @@ def test_inactive_account_cannot_log_in_or_refresh(api, profile):
     user.save(update_fields=["is_active"])
     assert api.post("/auth/login", data).status_code == 401
     assert api.post("/auth/refresh", {"refresh": token}).status_code == 401
+
+
+def test_verification_requires_original_signup_client(api, django_capture_on_commit_callbacks):
+    from rest_framework.test import APIClient
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = signup(api)
+    cookie = response.cookies["ahoum_signup"]
+    assert cookie["httponly"] and cookie["samesite"] == "Strict"
+    data = {"email": "test@example.net", "otp": get_otp()}
+    other_client = APIClient()
+    response = other_client.post("/auth/verify-email", data)
+    assert response.data["code"] == "registration_session_required"
+    assert EmailOTP.objects.get().attempt_count == 0
+    assert not UserProfile.objects.get().is_email_verified
+    assert api.post("/auth/verify-email", data).status_code == 200
+
+
+def test_expired_signup_can_restart_with_new_credentials(api, django_capture_on_commit_callbacks):
+    from rest_framework.test import APIClient
+
+    with freeze_time() as clock:
+        with django_capture_on_commit_callbacks(execute=True):
+            assert signup(api).status_code == 201
+        clock.tick(timedelta(minutes=5))
+        new_password = "Replacement-password-321!"
+        retry = APIClient()
+        data = {"email": "TEST@example.net", "password": new_password, "role": "Facilitator"}
+        with django_capture_on_commit_callbacks(execute=True):
+            assert retry.post("/auth/signup", data).status_code == 201
+        challenge = {"email": "test@example.net", "otp": get_otp()}
+        assert (
+            api.post("/auth/verify-email", challenge).data["code"]
+            == "registration_session_required"
+        )
+        assert retry.post("/auth/verify-email", challenge).status_code == 200
+        assert retry.post("/auth/login", {**data, "role": None}).status_code == 400
+        assert (
+            retry.post("/auth/login", {"email": data["email"], "password": PASSWORD}).status_code
+            == 401
+        )
+        result = retry.post("/auth/login", {"email": data["email"], "password": new_password})
+        assert result.data["user"]["role"] == "Facilitator"
+        assert UserProfile.objects.count() == 1
+
+
+def test_resend_ignores_foreign_client_and_replaces_colliding_code(
+    api, django_capture_on_commit_callbacks
+):
+    from unittest.mock import patch
+
+    from rest_framework.test import APIClient
+
+    with (
+        freeze_time() as clock,
+        patch("events.account_services.secrets.randbelow", return_value=42),
+    ):
+        with django_capture_on_commit_callbacks(execute=True):
+            signup(api)
+        first = get_otp()
+        clock.tick(timedelta(seconds=60))
+        assert (
+            APIClient().post("/auth/resend-otp", {"email": "test@example.net"}).status_code == 202
+        )
+        assert EmailOTP.objects.count() == 1
+        with django_capture_on_commit_callbacks(execute=True):
+            api.post("/auth/resend-otp", {"email": "test@example.net"})
+        assert get_otp() != first
+        assert (
+            api.post("/auth/verify-email", {"email": "test@example.net", "otp": first}).data["code"]
+            == "invalid_otp"
+        )

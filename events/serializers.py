@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Enrollment, Event, UserProfile
@@ -79,7 +80,6 @@ class EventSerializer(StrictFields, serializers.ModelSerializer):
         ends = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
         if starts and ends and ends <= starts:
             raise serializers.ValidationError({"ends_at": "Must be after starts_at."})
-        from django.utils import timezone
 
         if "starts_at" in attrs and starts <= timezone.now():
             raise serializers.ValidationError({"starts_at": "Must be in the future."})

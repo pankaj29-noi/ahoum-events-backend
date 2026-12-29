@@ -82,6 +82,7 @@ CELERY_BEAT_SCHEDULE = {
     "process-due-emails": {"task": "events.tasks.process_due_emails", "schedule": 60.0}
 }
 REST_FRAMEWORK = {
+    "DEFAULT_PARSER_CLASSES": ["events.parsers.BoundedJSONParser"],
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["events.permissions.IsVerifiedUser"],
     "DEFAULT_PAGINATION_CLASS": "events.pagination.EventPagination",

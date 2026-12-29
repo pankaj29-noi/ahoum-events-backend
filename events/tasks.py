@@ -8,6 +8,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from .models import Enrollment, Notification
+from .permissions import verified_profile
 
 MAX_ATTEMPTS = 5
 LEASE = timedelta(minutes=10)
@@ -42,13 +43,15 @@ def send_notification(job):
         if reminder
         else "Your seat is confirmed. We look forward to seeing you."
     )
+    if not reminder and event.ends_at <= timezone.now():
+        message = "Thanks for taking part in the event. Here are the session details."
     start = event.starts_at.strftime("%Y-%m-%d %H:%M")
     body = f"{message}\n\n{event.title}\n{start} UTC\n{event.location}\n{event.language}"
     email = EmailMultiAlternatives(
         f"{heading} - {event.title}".replace("\r", " ").replace("\n", " "),
         body,
         settings.DEFAULT_FROM_EMAIL,
-        [job.enrollment.seeker.email],
+        [job.enrollment.seeker.account.normalized_email],
     )
     email.attach_alternative(
         render_to_string(
@@ -73,7 +76,7 @@ def process_job(pk, lease):
     )
     job = (
         current.select_for_update(of=("self",))
-        .select_related("enrollment__seeker", "enrollment__event")
+        .select_related("enrollment__seeker__account", "enrollment__event")
         .first()
     )
     if job is None:
@@ -82,8 +85,7 @@ def process_job(pk, lease):
     now = timezone.now()
     invalid = (
         enrollment.status != Enrollment.Status.ENROLLED
-        or not enrollment.seeker.is_active
-        or enrollment.event.ends_at <= now
+        or not verified_profile(enrollment.seeker)
         or (job.kind == Notification.Kind.REMINDER and enrollment.event.starts_at <= now)
     )
     if invalid:
